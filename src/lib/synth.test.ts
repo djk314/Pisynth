@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   DEXED_PATCHES,
   FUNDSP_PATCHES,
@@ -173,6 +174,9 @@ test('Debian OS generator emits Audio Injector, FluidSynth 4-core, Dexed, FunDSP
   assert.match(buildScript, /open-nsynth-super/);
   assert.match(buildScript, /asb2m10\/dexed/);
   assert.match(buildScript, /fundsp = "0\.20"/);
+  assert.match(buildScript, /encoding_rs --precise 0\.8\.35/);
+  assert.doesNotMatch(buildScript, /^EOF$/m);
+  execFileSync('bash', ['-n'], { input: buildScript });
 
   const arachnoScript = generateBuildUsbOsScript({
     ...DEFAULT_OS_CONFIG,
