@@ -1,0 +1,6 @@
+{
+  "name": "PiSynth GM — Mini-OS Debian & Synthétiseur Tactile 3.5\"",
+  "description": "Synthétiseur General MIDI hybride (Table d'onde PCM + Synthèse FM) et générateur complet de mini-OS Debian bootable sur clé USB pour Raspberry Pi 4, carte son Audio Injector WM8731 et écran tactile 3.5 pouces.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
