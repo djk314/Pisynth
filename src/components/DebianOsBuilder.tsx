@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, Terminal } from 'lucide-react';
+import { Check, Copy, Download, FolderOpen, Terminal } from 'lucide-react';
 import {
   BufferSizeOption,
   OsBuildConfig,
@@ -45,6 +45,7 @@ export const DebianOsBuilder: React.FC<DebianOsBuilderProps> = ({
   };
 
   const masterScript = files.find((f) => f.id === 'build-script') ?? files[0];
+  const presetsScript = files.find((f) => f.id === 'download-presets') ?? files[0];
 
   return (
     <div className="space-y-6">
@@ -75,7 +76,7 @@ export const DebianOsBuilder: React.FC<DebianOsBuilderProps> = ({
               htmlFor="screen-driver-select"
               className="block text-xs font-medium text-slate-400 mb-1.5"
             >
-              Pilote écran tactile 3.5 pouces
+              Écran tactile Pi 4
             </label>
             <select
               id="screen-driver-select"
@@ -85,9 +86,10 @@ export const DebianOsBuilder: React.FC<DebianOsBuilderProps> = ({
               }
               className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#101318] border border-slate-700 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
             >
-              <option value="waveshare35a">Waveshare 3.5&quot; SPI (waveshare35a)</option>
-              <option value="piscreen">PiScreen 3.5&quot; SPI DRM/KMS</option>
-              <option value="hdmi35">Écran 3.5&quot; HDMI natif (480×320)</option>
+              <option value="waveshare5dsi">Waveshare 5&quot; DSI Touch (800×480 · /dev/fb0 KMS)</option>
+              <option value="waveshare35a">Waveshare 3.5&quot; SPI (waveshare35a · /dev/fb1)</option>
+              <option value="piscreen">PiScreen 3.5&quot; SPI DRM/KMS (/dev/fb0)</option>
+              <option value="hdmi35">Écran 3.5&quot; HDMI natif (480×320 · KMS)</option>
             </select>
           </div>
 
@@ -391,7 +393,94 @@ export const DebianOsBuilder: React.FC<DebianOsBuilderProps> = ({
           <div className="space-y-1.5">
             <div className="font-mono text-xs text-amber-400">04 · Audio Injector</div>
             <p className="text-slate-300 leading-relaxed">
-              Enfichez la carte Audio Injector Stereo + l’écran 3.5&quot;, branchez votre clavier MIDI USB et allumez le Pi 4.
+              Enfichez la carte Audio Injector Stereo + l’écran tactile (DSI 5&quot; ou SPI 3.5&quot;), branchez votre clavier MIDI USB et allumez le Pi 4.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Où trouver plus de presets et dossiers USB sur le Pi 4 */}
+      <section className="bg-[#161920] border border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" />
+            <h3 className="font-display text-base font-semibold text-white">
+              Banques &amp; Presets Externes (Où trouver plus de sons)
+            </h3>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="font-mono text-xs text-slate-400">
+              Chargés automatiquement au démarrage du Pi 4
+            </span>
+            <button
+              type="button"
+              onClick={() => downloadFile(presetsScript.filename, presetsScript.content)}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Télécharger download-presets.sh (wget)</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">Surge XT (.fxp)</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /opt/pisynth/surge-presets/
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              +2 000 patchs officiels dans <code className="text-slate-200">/opt/surge/resources/data/patches_factory</code> &amp; <code className="text-slate-200">patches_3rdparty</code>, et sur <span className="text-slate-200">patchstorage.com/platform/surge-xt/</span> (section <em>Patches</em>) ou <span className="text-slate-200">surge-synth-team.github.io</span>.
+            </p>
+          </div>
+
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">Dexed DX7 (.syx)</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /opt/pisynth/dexed-sysex/
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Archive communautaire <span className="text-slate-200">Dexed_cart_1.0.zip</span> (des milliers de cartouches 32 voix DX7/TX7 via <span className="text-slate-200">github.com/asb2m10/dexed</span> et <span className="text-slate-200">homepages.abdn.ac.uk/d.j.benson/dx7/</span>). Chaque fichier <code className="text-slate-200">.syx</code> est décodé automatiquement.
+            </p>
+          </div>
+
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">Sfizz Studio (.sfz)</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /opt/pisynth/sfz-banks/
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Répertoire officiel gratuit <span className="text-slate-200">sfzinstruments.github.io</span> : <em>Salamander Grand Piano V3</em>, <em>Virtual Playing Orchestra 3.0</em>, <em>Piano in 162</em>, guitares &amp; basses <em>Karoryfer</em>.
+            </p>
+          </div>
+
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">FluidSynth GM (.sf2 / .sf3)</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /usr/share/sounds/sf2/
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              <em>Timbres of Heaven</em>, <em>Arachno SoundFont</em>, <em>MuseScore General</em>, <em>GeneralUser GS</em> et milliers de banques gratuites sur <span className="text-slate-200">musical-artifacts.com</span>.
+            </p>
+          </div>
+
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">NSynth XY &amp; FunDSP</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /opt/pisynth/nsynth-grids/
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Grilles audio <span className="text-slate-200">googlecreativelab/open-nsynth-super</span> (12 banques intégrées) et graphes Rust <span className="text-slate-200">SamiPerttu/fundsp</span> (éditables en direct avec Filtre + FX et sauvables en presets).
+            </p>
+          </div>
+
+          <div className="bg-[#101318] border border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div className="font-mono text-amber-400 font-semibold">Mes Presets Utilisateur</div>
+            <div className="font-mono text-[11px] text-slate-300 break-all">
+              /opt/pisynth/user_presets.json
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Sauvés depuis <strong className="text-slate-200">CONFIG → + SAUVER</strong> ou <strong className="text-slate-200">PRESETS</strong>. Note : désactivez <code className="text-slate-200">OverlayFS</code> dans <code className="text-slate-200">raspi-config</code> si vous voulez conserver vos sauvegardes après coupure électrique.
             </p>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ChevronUp, ChevronDown, SlidersHorizontal, Volume2, ArrowLeft, Sparkles } from 'lucide-react';
+import { ChevronUp, ChevronDown, SlidersHorizontal, Volume2, ArrowLeft, Sparkles, BookmarkPlus, Trash2 } from 'lucide-react';
 import {
   DEXED_PATCHES,
   FUNDSP_PATCHES,
@@ -9,6 +9,7 @@ import {
   SFIZZ_PATCHES,
   SURGE_PATCHES,
   SynthEngineMode,
+  UserSynthPreset,
   filterInstrumentsByFamily,
   formatProgramNumber,
   getPageCount,
@@ -88,6 +89,10 @@ export interface Touchscreen35Props {
   bufferFrames: LatencyBufferFrames;
   sampleRate: 44100 | 48000;
   onChangeBufferFrames: (frames: LatencyBufferFrames) => void;
+  userPresets: UserSynthPreset[];
+  onSaveUserPreset: (customName?: string) => void;
+  onLoadUserPreset: (preset: UserSynthPreset) => void;
+  onDeleteUserPreset: (id: string) => void;
   isFullscreen?: boolean;
 }
 
@@ -139,11 +144,27 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
   bufferFrames,
   sampleRate,
   onChangeBufferFrames,
+  userPresets,
+  onSaveUserPreset,
+  onLoadUserPreset,
+  onDeleteUserPreset,
   isFullscreen = false,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
-  const [settingsTab, setSettingsTab] = useState<'general' | 'filter' | 'effects'>('general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'engines' | 'presets' | 'filter' | 'effects'>('general');
+  const [presetNameInput, setPresetNameInput] = useState('');
+  const [presetToast, setPresetToast] = useState<string | null>(null);
+  const openSettingsTab = (tab: 'general' | 'engines' | 'presets' | 'filter' | 'effects') => {
+    setSettingsTab(tab);
+    onChangeView('settings');
+  };
+  const triggerSavePreset = () => {
+    onSaveUserPreset(presetNameInput);
+    setPresetNameInput('');
+    setPresetToast('Preset sauvegardé');
+    setTimeout(() => setPresetToast(null), 1600);
+  };
 
   const filteredInstruments = filterInstrumentsByFamily(familyId);
   const isSfizz = engineMode === 'sfizz';
@@ -255,22 +276,43 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
           : 'w-full min-h-[340px] sm:min-h-0 sm:aspect-[3/2]'
       }`}
     >
-      {/* Barre supérieure épurée (Header tactile) */}
-      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#161920] border-b border-slate-800 shrink-0">
-        <div className="min-w-0 flex items-center gap-2.5">
-          <span className="font-mono text-sm font-semibold text-amber-400 tabular-nums shrink-0">
-            {headerCode}
-          </span>
-          <span className="font-display text-base sm:text-lg font-semibold text-white truncate">
+      {/* Barre supérieure épurée (Header tactile + changement de synthé 1-clic) */}
+      <div className="flex items-center justify-between gap-2.5 px-3 py-2 bg-[#161920] border-b border-slate-800 shrink-0">
+        <div className="min-w-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (view === 'settings' && settingsTab === 'engines') {
+                onChangeView(engineMode === 'nsynth' ? 'nsynth' : 'sounds');
+              } else {
+                openSettingsTab('engines');
+              }
+            }}
+            aria-label="Changer de moteur de synthèse"
+            className={`min-h-[38px] px-2.5 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums shrink-0 transition-colors cursor-pointer ${
+              view === 'settings' && settingsTab === 'engines'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-[#222732] hover:bg-[#2C3240] text-amber-400 border border-slate-700/80'
+            }`}
+          >
+            {headerCode} ▾
+          </button>
+          <span className="font-display text-sm sm:text-base font-semibold text-white truncate">
             {headerTitle}
           </span>
         </div>
 
         <button
           type="button"
-          onClick={() => onChangeView(view === 'settings' ? (engineMode === 'nsynth' ? 'nsynth' : 'sounds') : 'settings')}
+          onClick={() => {
+            if (view === 'settings') {
+              onChangeView(engineMode === 'nsynth' ? 'nsynth' : 'sounds');
+            } else {
+              openSettingsTab('general');
+            }
+          }}
           aria-label={view === 'settings' ? 'Retour aux sons' : 'Ouvrir les réglages'}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg flex items-center gap-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400 ${
+          className={`min-h-[38px] px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400 ${
             view === 'settings'
               ? 'bg-amber-500 text-slate-950 font-semibold'
               : 'bg-[#222732] text-slate-100 hover:bg-[#2C3240] border border-slate-700/80'
@@ -586,13 +628,44 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
             </div>
           )}
 
-          {/* Barre inférieure de défilement et d'accès rapide */}
+          {/* Accès direct Config / FX / Filtre / Presets & Barre de navigation */}
+          <div className="grid grid-cols-4 gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openSettingsTab('general')}
+              className="min-h-[38px] px-2 rounded-lg bg-[#171B23] hover:bg-[#222834] border border-slate-700/80 text-xs font-semibold text-amber-400 cursor-pointer"
+            >
+              Config
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettingsTab('effects')}
+              className="min-h-[38px] px-2 rounded-lg bg-[#171B23] hover:bg-[#222834] border border-slate-700/80 text-xs font-semibold text-amber-400 cursor-pointer"
+            >
+              FX
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettingsTab('filter')}
+              className="min-h-[38px] px-2 rounded-lg bg-[#171B23] hover:bg-[#222834] border border-slate-700/80 text-xs font-semibold text-amber-400 cursor-pointer"
+            >
+              Filtre
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettingsTab('presets')}
+              className="min-h-[38px] px-2 rounded-lg bg-[#171B23] hover:bg-[#222834] border border-slate-700/80 text-xs font-semibold text-amber-400 cursor-pointer truncate"
+            >
+              Presets ({userPresets.length})
+            </button>
+          </div>
+
           <div className="grid grid-cols-4 gap-2 shrink-0">
             <button
               type="button"
               onClick={handlePrevPage}
               aria-label="Page précédente"
-              className="min-h-[48px] px-2.5 py-2 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
             >
               <ChevronUp className="w-4 h-4 text-amber-400 shrink-0" />
               <span>Préc.</span>
@@ -601,18 +674,15 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
             {isSfizz || isSurge || isDexed || isFundsp ? (
               <button
                 type="button"
-                onClick={() => {
-                  onChangeEngineMode('nsynth');
-                  onChangeView('nsynth');
-                }}
-                className="min-h-[48px] px-2 py-2 rounded-lg bg-[#1C212B] hover:bg-[#252B38] text-amber-400 border border-slate-700/80 flex flex-col items-center justify-center cursor-pointer"
+                onClick={() => openSettingsTab('engines')}
+                className="min-h-[44px] px-2 py-1.5 rounded-lg bg-[#1C212B] hover:bg-[#252B38] text-amber-400 border border-slate-700/80 flex flex-col items-center justify-center cursor-pointer"
               >
                 <span className="text-[11px] text-slate-400 leading-none">
                   Page <span className="font-mono tabular-nums">{safePage + 1}/{totalPages}</span>
                 </span>
                 <span className="text-xs sm:text-sm font-semibold text-amber-400 flex items-center gap-1 mt-0.5">
                   <Sparkles className="w-3 h-3 shrink-0" />
-                  <span>NSynth</span>
+                  <span>Synthés</span>
                 </span>
               </button>
             ) : (
@@ -620,7 +690,7 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
                 type="button"
                 onClick={handleCycleFamily}
                 aria-label="Changer de famille de sons"
-                className="min-h-[48px] px-2.5 py-2 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex flex-col items-center justify-center transition-all cursor-pointer"
+                className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex flex-col items-center justify-center transition-all cursor-pointer"
               >
                 <span className="text-[11px] text-slate-400 leading-none">
                   Page <span className="font-mono tabular-nums">{safePage + 1}/{totalPages}</span>
@@ -635,7 +705,7 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
               type="button"
               onClick={onPreviewSound}
               aria-label="Écouter un accord de test"
-              className="min-h-[48px] px-2.5 py-2 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
             >
               <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
               <span>Test</span>
@@ -645,7 +715,7 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
               type="button"
               onClick={handleNextPage}
               aria-label="Page suivante"
-              className="min-h-[48px] px-2.5 py-2 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#1C212B] hover:bg-[#252B38] active:scale-[0.98] text-slate-100 border border-slate-700/80 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer"
             >
               <span>Suiv.</span>
               <ChevronDown className="w-4 h-4 text-amber-400 shrink-0" />
@@ -653,46 +723,181 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
           </div>
         </div>
       ) : (
-        /* Vue Réglages épurée tactile : Général | Filtre & Latence | Effets */
+        /* Vue Réglages épurée tactile : Config | Synthés | Presets | Filtre | FX */
         <div className="flex-1 flex flex-col justify-between p-2.5 gap-2 min-h-0">
           {/* Sélecteur de page Réglages */}
-          <div className="grid grid-cols-3 gap-1.5 shrink-0">
+          <div className="grid grid-cols-5 gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSettingsTab('general')}
-              className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 settingsTab === 'general'
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
               }`}
             >
-              Général
+              Config
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsTab('engines')}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                settingsTab === 'engines'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
+              }`}
+            >
+              Synthés
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsTab('presets')}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                settingsTab === 'presets'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
+              }`}
+            >
+              Presets
             </button>
             <button
               type="button"
               onClick={() => setSettingsTab('filter')}
-              className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 settingsTab === 'filter'
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
               }`}
             >
-              Filtre &amp; Latence
+              Filtre
             </button>
             <button
               type="button"
               onClick={() => setSettingsTab('effects')}
-              className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 settingsTab === 'effects'
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
               }`}
             >
-              Effets (FX)
+              FX
             </button>
           </div>
 
-          {settingsTab === 'general' ? (
+          {settingsTab === 'engines' ? (
+            <div className="grid grid-cols-2 grid-rows-4 gap-2 flex-1 min-h-0">
+              {(
+                [
+                  { id: 'sfizz', label: '★ Sfizz SFZ Studio', sub: '18 banques 16-vel' },
+                  { id: 'hybrid', label: 'FluidSynth GM', sub: '128 sons SF2' },
+                  { id: 'nsynth', label: 'Magenta NSynth', sub: '12 banques XY' },
+                  { id: 'surge', label: 'Surge XT LV2', sub: '36 presets + .fxp' },
+                  { id: 'dexed', label: 'Dexed DX7 FM', sub: '30 voix + .syx' },
+                  { id: 'fundsp', label: 'FunDSP Rust', sub: '24 graphes Moog' },
+                  { id: 'fm', label: 'FM 2-Op', sub: 'Synthèse légère' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    onChangeEngineMode(opt.id);
+                    onChangeView(opt.id === 'nsynth' ? 'nsynth' : 'sounds');
+                  }}
+                  className={`px-3 py-2 rounded-lg text-left flex flex-col justify-center transition-colors cursor-pointer ${
+                    engineMode === opt.id
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'bg-[#1C212B] text-slate-100 hover:bg-[#252B38] border border-slate-700/80'
+                  }`}
+                >
+                  <span className="text-xs sm:text-sm font-semibold leading-tight truncate">{opt.label}</span>
+                  <span
+                    className={`font-mono text-[10px] leading-tight mt-0.5 ${
+                      engineMode === opt.id ? 'text-slate-900/80' : 'text-slate-400'
+                    }`}
+                  >
+                    {opt.sub}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSettingsTab('presets')}
+                className="px-3 py-2 rounded-lg bg-[#171B23] hover:bg-[#222834] border border-amber-500/40 text-amber-400 text-xs sm:text-sm font-semibold flex flex-col items-start justify-center cursor-pointer"
+              >
+                <span className="leading-tight">Mes Presets ({userPresets.length})</span>
+                <span className="font-mono text-[10px] text-slate-400 leading-tight mt-0.5">Sauver / Rappeler</span>
+              </button>
+            </div>
+          ) : settingsTab === 'presets' ? (
+            <div className="flex-1 flex flex-col justify-between gap-2 min-h-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  type="text"
+                  value={presetNameInput}
+                  onChange={(e) => setPresetNameInput(e.target.value.slice(0, 22))}
+                  placeholder={`Nom (défaut : ${headerTitle.slice(0, 14)})`}
+                  aria-label="Nom du preset"
+                  className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-lg bg-[#101318] border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={triggerSavePreset}
+                  className="min-h-[38px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>+ Sauver</span>
+                </button>
+              </div>
+
+              {presetToast && (
+                <div className="px-2.5 py-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-medium text-center shrink-0">
+                  {presetToast}
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 gap-1.5 content-start">
+                {userPresets.length === 0 ? (
+                  <div className="col-span-2 min-h-[120px] rounded-lg bg-[#171A21] border border-slate-800 flex flex-col items-center justify-center p-4 text-center">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Aucun preset sauvegardé
+                    </span>
+                    <span className="text-[11px] text-slate-400 mt-1">
+                      Mémorise le moteur, le son, l&apos;octave, le filtre et les effets FX.
+                    </span>
+                  </div>
+                ) : (
+                  userPresets.map((preset, idx) => (
+                    <div
+                      key={preset.id}
+                      className="flex items-stretch gap-1 bg-[#171A21] border border-slate-800 rounded-lg overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onLoadUserPreset(preset)}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-left hover:bg-[#222834] transition-colors cursor-pointer"
+                      >
+                        <div className="font-mono text-[10px] text-amber-400 leading-none">
+                          U{String(idx + 1).padStart(2, '0')} · {preset.engineMode.toUpperCase()}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-100 truncate mt-0.5">
+                          {preset.name}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteUserPreset(preset.id)}
+                        aria-label={`Supprimer ${preset.name}`}
+                        className="px-2 bg-[#23191D] hover:bg-[#3A2229] text-rose-300 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : settingsTab === 'general' ? (
             <>
               <div className="grid grid-cols-1 gap-1.5 flex-1 min-h-0">
                 {/* Volume */}
@@ -774,17 +979,17 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
                 </div>
               </div>
 
-              {/* Sélecteur Moteur audio tactile (2 rangées sur 4 colonnes, 0 cellule orpheline) */}
+              {/* Sélecteur Moteur audio tactile + Sauvegarde rapide (2 rangées sur 4 colonnes, 0 cellule orpheline) */}
               <div className="grid grid-cols-4 gap-1.5 shrink-0">
                 {(
                   [
-                    { id: 'sfizz', label: '★ Sfizz SFZ', span: 'col-span-2' },
-                    { id: 'hybrid', label: 'FluidSynth', span: '' },
-                    { id: 'nsynth', label: 'NSynth', span: '' },
-                    { id: 'surge', label: 'Surge XT', span: '' },
-                    { id: 'dexed', label: 'Dexed DX7', span: '' },
-                    { id: 'fundsp', label: 'FunDSP', span: '' },
-                    { id: 'fm', label: 'FM 2-Op', span: '' },
+                    { id: 'sfizz', label: '★ Sfizz SFZ' },
+                    { id: 'hybrid', label: 'FluidSynth' },
+                    { id: 'nsynth', label: 'NSynth' },
+                    { id: 'surge', label: 'Surge XT' },
+                    { id: 'dexed', label: 'Dexed DX7' },
+                    { id: 'fundsp', label: 'FunDSP' },
+                    { id: 'fm', label: 'FM 2-Op' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -795,7 +1000,7 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
                       if (opt.id === 'nsynth') onChangeView('nsynth');
                       else onChangeView('sounds');
                     }}
-                    className={`${opt.span} min-h-[34px] px-1.5 py-1 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[34px] px-1.5 py-1 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
                       engineMode === opt.id
                         ? 'bg-amber-500 text-slate-950'
                         : 'bg-[#1C212B] text-slate-300 hover:bg-[#252B38] border border-slate-700/80'
@@ -804,6 +1009,14 @@ export const Touchscreen35: React.FC<Touchscreen35Props> = ({
                     {opt.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={triggerSavePreset}
+                  className="min-h-[34px] px-1.5 py-1 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 whitespace-nowrap cursor-pointer"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{presetToast ? 'Sauvé !' : '+ Sauver'}</span>
+                </button>
               </div>
             </>
           ) : settingsTab === 'filter' ? (

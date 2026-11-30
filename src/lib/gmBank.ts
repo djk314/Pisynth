@@ -1,4 +1,4 @@
-import { NsynthTimbreCorner } from './synthMath';
+import { MidiChannelSetting, NsynthTimbreCorner } from './synthMath';
 
 export type SynthEngineMode =
   | 'sfizz'
@@ -9,6 +9,29 @@ export type SynthEngineMode =
   | 'hybrid'
   | 'pcm'
   | 'fm';
+
+export interface UserSynthPreset {
+  id: string;
+  name: string;
+  engineMode: SynthEngineMode;
+  selectedProgram: number;
+  sfizzPatchId: string;
+  surgePatchId: string;
+  dexedPatchId: string;
+  fundspPatchId: string;
+  nsynthBankId: string;
+  nsynthX: number;
+  nsynthY: number;
+  volume: number;
+  octave: number;
+  midiChannel: MidiChannelSetting;
+  reverbMix: number;
+  delayMix: number;
+  delayMs: number;
+  delayFeedback: number;
+  filterCutoff: number;
+  filterResonance: number;
+}
 
 export type AcousticModelType =
   | 'piano'

@@ -41,7 +41,9 @@ import {
   generateAlsaSetupScript,
   generateAllOsFiles,
   generateBuildUsbOsScript,
+  generateDownloadPresetsScript,
   generateSynthKioskPy,
+  generateSystemdService,
 } from './debianOsGenerator';
 
 test('Sound banks include 128 GM, 18 Sfizz, 12 NSynth, 36 Surge, 30 Dexed, and 24 FunDSP presets', () => {
@@ -130,6 +132,15 @@ test('Volume, MIDI channel, and Effects clamping helpers work accurately', () =>
   assert.equal(cycleMidiChannel('omni', 1), 1);
   assert.equal(formatMidiChannel('omni'), 'OMNI');
   assert.equal(formatMidiChannel(3), 'CH 03');
+
+  let cur: number | 'omni' = 'omni';
+  const visitedForward: Array<number | 'omni'> = [];
+  for (let i = 0; i < 17; i++) {
+    visitedForward.push(cur);
+    cur = cycleMidiChannel(cur, 1);
+  }
+  assert.deepEqual(visitedForward, ['omni', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.equal(cur, 'omni');
 });
 
 test('Master Filter Cutoff/Resonance and Latency buffer calculations behave accurately', () => {
@@ -150,15 +161,30 @@ test('Master Filter Cutoff/Resonance and Latency buffer calculations behave accu
   assert.equal(cycleBufferFrames(64, -1), 64);
 });
 
-test('Debian OS generator emits Audio Injector, FluidSynth 4-core, Dexed, FunDSP, Filter & Latency controls', () => {
+test('Debian OS generator emits Audio Injector, Waveshare 5" DSI KMSDRM/fb0, SPI 3.5" fb1, and all engines', () => {
   const configTxt = generateBootConfigTxt(DEFAULT_OS_CONFIG);
   assert.match(configTxt, /dtoverlay=audioinjector-wm8731-audio/);
-  assert.match(configTxt, /dtoverlay=waveshare35a:rotate=90/);
+  assert.match(configTxt, /dtoverlay=vc4-kms-v3d/);
+  assert.match(configTxt, /dtoverlay=vc4-kms-dsi-waveshare-panel,5_0_inch/);
+
+  const spiConfigTxt = generateBootConfigTxt({
+    ...DEFAULT_OS_CONFIG,
+    screenDriver: 'waveshare35a',
+    screenRotation: 90,
+  });
+  assert.match(spiConfigTxt, /dtoverlay=waveshare35a:rotate=90/);
 
   const alsaScript = generateAlsaSetupScript(DEFAULT_OS_CONFIG);
   assert.match(alsaScript, /Output Mixer HiFi/);
+  assert.match(alsaScript, /pcm\.ai_dmix/);
+  assert.match(alsaScript, /type dmix/);
 
   const kioskPy = generateSynthKioskPy(DEFAULT_OS_CONFIG);
+  assert.match(kioskPy, /NATIVE_W, NATIVE_H = 800, 480/);
+  assert.match(kioskPy, /\("kmsdrm", None\), \("fbcon", "\/dev\/fb0"\)/);
+  assert.match(kioskPy, /pygame\.transform\.smoothscale/);
+  assert.match(kioskPy, /pygame\.FINGERDOWN/);
+  assert.match(kioskPy, /evdev_touch_listener/);
   assert.match(kioskPy, /synth\.cpu-cores", 4/);
   assert.match(kioskPy, /synth\.polyphony", 128/);
   assert.match(kioskPy, /self\.reverb_mix/);
@@ -166,15 +192,64 @@ test('Debian OS generator emits Audio Injector, FluidSynth 4-core, Dexed, FunDSP
   assert.match(kioskPy, /self\.filter_cutoff/);
   assert.match(kioskPy, /self\.filter_resonance/);
   assert.match(kioskPy, /self\.buffer_frames/);
+  assert.match(kioskPy, /SFIZZ_NAMES\s*=/);
+  assert.match(kioskPy, /SFIZZ_SPECS\s*=/);
+  assert.match(kioskPy, /SURGE_NAMES\s*=/);
+  assert.match(kioskPy, /SURGE_SPECS\s*=/);
+  assert.match(kioskPy, /DEXED_NAMES\s*=/);
+  assert.match(kioskPy, /FUNDSP_NAMES\s*=/);
+  assert.match(kioskPy, /def ensure_alsa_dmix\(\):/);
+  assert.match(kioskPy, /def _play_sfizz_note\(/);
+  assert.match(kioskPy, /def _play_surge_note\(/);
+  assert.match(kioskPy, /def _is_virtual_midi_port\(/);
+  assert.match(kioskPy, /last_press_ts/);
+  assert.match(kioskPy, /state\.view == "engines"/);
+  assert.match(kioskPy, /def set_engine\(self, eng: str\):/);
+  assert.match(kioskPy, /to_engines/);
+  assert.match(kioskPy, /CONFIG/);
+  assert.match(kioskPy, /FILTRE/);
+  assert.match(kioskPy, /SYNTHÉS/);
+  assert.match(kioskPy, /USER_PRESETS_PATH/);
+  assert.match(kioskPy, /def save_current_preset\(/);
+  assert.match(kioskPy, /def load_user_preset\(/);
+  assert.match(kioskPy, /def delete_user_preset\(/);
+  assert.match(kioskPy, /def load_external_surge_fxp\(/);
+  assert.match(kioskPy, /def load_external_dexed_syx\(/);
+  assert.match(kioskPy, /state\.view == "presets"/);
+  assert.match(kioskPy, /\+ SAUVER ACTUEL/);
+  assert.match(kioskPy, /slider_cut/);
+  assert.match(kioskPy, /slider_res/);
+  assert.match(kioskPy, /slider_rev/);
+  assert.match(kioskPy, /slider_vol/);
+  execFileSync('python3', ['-c', 'import ast, sys; ast.parse(sys.stdin.read())'], {
+    input: kioskPy,
+  });
+
+  const dsiService = generateSystemdService(DEFAULT_OS_CONFIG);
+  assert.match(dsiService, /Conflicts=getty@tty1\.service/);
+  assert.match(dsiService, /Environment=SDL_VIDEODRIVER=kmsdrm/);
+  assert.match(dsiService, /Environment=SDL_TOUCH_MOUSE_EVENTS=0/);
+  assert.doesNotMatch(dsiService, /\/dev\/fb1/);
+
+  const spiService = generateSystemdService({
+    ...DEFAULT_OS_CONFIG,
+    screenDriver: 'waveshare35a',
+  });
+  assert.match(spiService, /Environment=SDL_FBDEV=\/dev\/fb1/);
 
   const buildScript = generateBuildUsbOsScript(DEFAULT_OS_CONFIG);
+  assert.match(buildScript, /python3-evdev/);
+  assert.match(buildScript, /libegl1 libgbm1 libdrm2 libgles2/);
   assert.match(buildScript, /sfizz/);
   assert.match(buildScript, /Timbres_of_Heaven\.sf2/);
   assert.match(buildScript, /SURGE_BUILD_LV2=TRUE/);
+  assert.match(buildScript, /surge-presets/);
+  assert.match(buildScript, /dexed-sysex/);
   assert.match(buildScript, /open-nsynth-super/);
   assert.match(buildScript, /asb2m10\/dexed/);
   assert.match(buildScript, /fundsp = "0\.20"/);
-  assert.match(buildScript, /encoding_rs --precise 0\.8\.35/);
+  assert.match(buildScript, /encoding_rs = "=0\.8\.35"/);
+  assert.match(buildScript, /CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback/);
   assert.doesNotMatch(buildScript, /^EOF$/m);
   execFileSync('bash', ['-n'], { input: buildScript });
 
@@ -184,8 +259,14 @@ test('Debian OS generator emits Audio Injector, FluidSynth 4-core, Dexed, FunDSP
   });
   assert.match(arachnoScript, /Arachno_SoundFont\.sf2/);
 
+  const downloadPresetsScript = generateDownloadPresetsScript(DEFAULT_OS_CONFIG);
+  assert.match(downloadPresetsScript, /surge-synthesizer\/surge/);
+  assert.match(downloadPresetsScript, /Dexed_cart_1\.0\.zip/);
+  assert.match(downloadPresetsScript, /SalamanderGrandPianoV3/);
+  execFileSync('bash', ['-n'], { input: downloadPresetsScript });
+
   const files = generateAllOsFiles(DEFAULT_OS_CONFIG);
-  assert.equal(files.length, 5);
+  assert.equal(files.length, 6);
 });
 
 

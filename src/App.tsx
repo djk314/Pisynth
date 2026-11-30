@@ -18,6 +18,7 @@ import {
   SFIZZ_PATCHES,
   SURGE_PATCHES,
   SynthEngineMode,
+  UserSynthPreset,
 } from './lib/gmBank';
 import {
   LatencyBufferFrames,
@@ -66,6 +67,27 @@ export default function App() {
 
   // Configuration Debian USB OS synchronisée
   const [osConfig, setOsConfig] = useState<OsBuildConfig>(DEFAULT_OS_CONFIG);
+
+  // Presets utilisateur persistés localement
+  const [userPresets, setUserPresets] = useState<UserSynthPreset[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('pisynth_user_presets_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pisynth_user_presets_v1', JSON.stringify(userPresets));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [userPresets]);
 
   const selectedInstrument =
     GM_INSTRUMENTS.find((i) => i.program === selectedProgram) ?? GM_INSTRUMENTS[0];
@@ -239,6 +261,88 @@ export default function App() {
     }
   };
 
+  const handleSaveUserPreset = (customName?: string) => {
+    const activeSoundLabel =
+      engineMode === 'sfizz'
+        ? activeSfizzPatch.name
+        : engineMode === 'surge'
+          ? activeSurgePatch.name
+          : engineMode === 'dexed'
+            ? activeDexedPatch.name
+            : engineMode === 'fundsp'
+              ? activeFundspPatch.name
+              : engineMode === 'nsynth'
+                ? activeNsynthBank.name
+                : selectedInstrument.name;
+    const prefix = engineMode.slice(0, 2).toUpperCase();
+    const name = (customName && customName.trim()) || `${prefix} ${activeSoundLabel}`.slice(0, 22);
+    const nextPreset: UserSynthPreset = {
+      id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      engineMode,
+      selectedProgram,
+      sfizzPatchId,
+      surgePatchId,
+      dexedPatchId,
+      fundspPatchId,
+      nsynthBankId,
+      nsynthX,
+      nsynthY,
+      volume,
+      octave,
+      midiChannel,
+      reverbMix,
+      delayMix,
+      delayMs,
+      delayFeedback,
+      filterCutoff,
+      filterResonance,
+    };
+    setUserPresets((prev) => [...prev, nextPreset]);
+  };
+
+  const handleLoadUserPreset = (preset: UserSynthPreset) => {
+    setEngineMode(preset.engineMode);
+    setSelectedProgram(preset.selectedProgram);
+    setSfizzPatchId(preset.sfizzPatchId);
+    setSurgePatchId(preset.surgePatchId);
+    setDexedPatchId(preset.dexedPatchId);
+    setFundspPatchId(preset.fundspPatchId);
+    setNsynthBankId(preset.nsynthBankId);
+    setNsynthX(preset.nsynthX);
+    setNsynthY(preset.nsynthY);
+    setVolume(preset.volume);
+    setOctave(preset.octave);
+    setMidiChannel(preset.midiChannel);
+    setReverbMix(preset.reverbMix);
+    setDelayMix(preset.delayMix);
+    setDelayMs(preset.delayMs);
+    setDelayFeedback(preset.delayFeedback);
+    setFilterCutoff(preset.filterCutoff);
+    setFilterResonance(preset.filterResonance);
+    setPage(0);
+    setTouchView(preset.engineMode === 'nsynth' ? 'nsynth' : 'sounds');
+
+    const inst = GM_INSTRUMENTS.find((i) => i.program === preset.selectedProgram) ?? selectedInstrument;
+    audioEngine.playPreviewChord({
+      instrument: inst,
+      engineMode: preset.engineMode,
+      octaveShift: preset.octave,
+      volumePercent: preset.volume,
+      nsynthX: preset.nsynthX,
+      nsynthY: preset.nsynthY,
+      nsynthBankId: preset.nsynthBankId,
+      surgePatchId: preset.surgePatchId,
+      dexedPatchId: preset.dexedPatchId,
+      fundspPatchId: preset.fundspPatchId,
+      sfizzPatchId: preset.sfizzPatchId,
+    });
+  };
+
+  const handleDeleteUserPreset = (id: string) => {
+    setUserPresets((prev) => prev.filter((p) => p.id !== id));
+  };
+
   const handleDownloadInstaller = () => {
     const content = generateBuildUsbOsScript(osConfig);
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
@@ -301,6 +405,10 @@ export default function App() {
           bufferFrames={osConfig.bufferFrames}
           sampleRate={osConfig.sampleRate}
           onChangeBufferFrames={handleChangeBufferFrames}
+          userPresets={userPresets}
+          onSaveUserPreset={handleSaveUserPreset}
+          onLoadUserPreset={handleLoadUserPreset}
+          onDeleteUserPreset={handleDeleteUserPreset}
           isFullscreen
         />
         <button
@@ -411,7 +519,9 @@ export default function App() {
               <div className="lg:col-span-7 space-y-3">
                 <div className="flex items-center justify-between text-xs text-slate-400 px-0.5">
                   <span className="font-medium text-slate-300">
-                    Affichage tactile 3.5&quot; (480×320)
+                    {osConfig.screenDriver === 'waveshare5dsi'
+                      ? 'Affichage tactile 5" DSI (800×480)'
+                      : 'Affichage tactile 3.5" (480×320)'}
                   </span>
                   <span className="font-mono">
                     {osConfig.screenDriver} · {osConfig.screenRotation}°
@@ -464,6 +574,10 @@ export default function App() {
                   bufferFrames={osConfig.bufferFrames}
                   sampleRate={osConfig.sampleRate}
                   onChangeBufferFrames={handleChangeBufferFrames}
+                  userPresets={userPresets}
+                  onSaveUserPreset={handleSaveUserPreset}
+                  onLoadUserPreset={handleLoadUserPreset}
+                  onDeleteUserPreset={handleDeleteUserPreset}
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-400 border-t border-slate-800/70">
